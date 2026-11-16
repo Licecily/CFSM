@@ -5,7 +5,7 @@ import Gmsh: gmsh
 using LinearAlgebra
 using Printf
 
-# ===================== 1. 材料与截面参数（与 fixed beam.jl 一致）=====================
+# ===================== 1. 材料与截面参数 =====================
 const E   = 2.1e11
 const G   = 8.1e10
 const A   = 1.0e-2

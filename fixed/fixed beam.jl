@@ -23,9 +23,6 @@ const k₃  = 5/6           # 剪切修正系数（局部 z 方向）
 const q = -1.0e3          # 均布线荷载 N/m
 const P = -1.0e3          # 跨中集中力 N
 
-# 3D.md 7.2 的局部坐标系约定（参考向量取整体 Z 轴）下，沿整体 X 的梁为
-#   局部 y = 整体 Z、局部 z = −整体 Y
-# 所以整体 Y 向荷载由 EIyy 与 k₃ 控制（整体 Z 向荷载才是 EIzz、k₂）。
 
 # ===================== 2. 读入 / 生成网格 =====================
 const integrationorder = 1        # Seg2 取 1 点高斯（减缩积分，避免剪切自锁，见 3D.md 注）
@@ -36,13 +33,13 @@ gmsh.initialize()
 if isfile(msh)
     gmsh.open(msh)
 else
-    gmsh.open(geo)        # beam.geo 内含 Mesh 1; Save "beam.msh";
+    gmsh.open(geo)        
 end
 
 entities = getPhysicalGroups()
 nodes    = get𝑿ᵢ()
 nₚ       = length(nodes)
-nᵤ       = 3nₚ                     # 位移块自由度总数（与 Beam 算子里的 size(k,1)÷2 一致）
+nᵤ       = 3nₚ                     
 L        = maximum(nodes.x)
 
 elements = getElements(nodes, entities["Ω"], integrationorder)   # 梁单元 Seg2
