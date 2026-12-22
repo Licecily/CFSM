@@ -1,0 +1,589 @@
+\documentclass[UTF8,a4paper,11pt]{ctexart}
+
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage[hidelinks]{hyperref}
+
+% 程序中的粗体数学符号 𝝭（U+1D76D），用 Segoe UI Symbol 显示
+\newfontfamily\bmsymbol{Segoe UI Symbol}
+\newcommand{\bM}{{\bmsymbol\char"1D76D}}
+
+\floatname{algorithm}{Algorithm}
+\renewcommand{\algorithmicrequire}{\textbf{Input:}}
+\renewcommand{\algorithmicensure}{\textbf{Output:}}
+
+\captionsetup{font=small,labelsep=quad}
+\renewcommand{\arraystretch}{1.22}
+\setlength{\parskip}{0.3em}
+\setlength{\parindent}{2em}
+
+\title{\bfseries 一榀变截面门式刚架有限元分析报告\\[4pt]
+\large 基于 ApproxOperator 梁单元的建模、求解与例题对比}
+\author{}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+本报告针对《钢结构设计》（第 2 版）第 7.5 节“变截面单跨门式刚架设计例题”，建立一榀中间区刚架的二维有限元模型。
+模型采用 ApproxOperator 的三维 Timoshenko 梁单元，在 $X$--$Z$ 平面内仅保留 $u_x$、$u_z$、$\varphi_y$ 三个自由度，平面外自由度全部固定。
+程序完成了恒载、活载、左风、右风四个工况的 $K\mathbf{d}=\mathbf{f}$ 求解，提取截面内力 $M$、$N$、$V$，并按承载能力极限状态和正常使用极限状态进行组合；
+进一步按例题公式实现了宽厚比、有效截面、抗剪、截面强度、梁柱平面内/外稳定、梁柱节点、梁拼接和柱脚验算。
+计算结果表明：各工况内力、主力组合内力、截面强度、柱稳定、节点刚度和 2-2 梁拼接与例题吻合良好；
+梁平面外稳定方案(1)、梁柱节点端板螺栓处腹板强度、柱脚抗剪与例题同为不满足，需要采取构造措施；
+3-3 梁拼接螺栓拉力 $N_{t1}$ 模型值为 $189.03$~kN，超限 $5.02\%$，略高于 $5\%$ 容差，为临界验算项；例题值为 $187.36$~kN，超限 $4.09\%$，在 $5\%$ 容差内。
+位移方面，承载能力组合下柱顶水平位移最大值为 $22.54$~mm（例题 $22.0$~mm），较例题大 $2.4\%$；标准组合梁跨中相对挠度为 $178.63$~mm（例题 $183.82$~mm），较例题小 $2.82\%$。
+\end{abstract}
+
+\newpage
+\tableofcontents
+\newpage
+
+% =====================================================================
+\section{计算对象与工程背景}
+% =====================================================================
+
+\subsection{计算依据与采用规范}
+
+本报告以一榀中间区变截面门式刚架为对象，建模与验算主要依据以下资料和规范：
+\begin{itemize}[leftmargin=2em,itemsep=2pt]
+  \item 《钢结构设计》（第 2 版）第 7.5 节“变截面单跨门式刚架设计例题”；
+  \item GB 50068--2018《建筑结构可靠性设计统一标准》；
+  \item GB 50009--2012《建筑结构荷载规范》；
+  \item GB 55001--2021《工程结构通用规范》；
+  \item GB 50017--2017《钢结构设计标准》；
+  \item GB 55006--2021《钢结构通用规范》；
+  \item GB 51022--2015《门式刚架轻型房屋钢结构技术规范》；
+  \item JGJ 82--2011《钢结构高强度螺栓连接技术规程》；
+  \item GB/T 1591--2018《低合金高强度结构钢》。
+\end{itemize}
+例题已给出公式的验算项按例题公式实现，并与例题结果逐项对照。本报告仅涉及例题的恒载、活载和风荷载静力工况。
+
+\subsection{计算对象}
+
+计算对象为《钢结构设计》（第 2 版）第 7.5 节的变截面单跨门式刚架设计例题。该例题为一榀中间区刚架，主要参数如下：
+\begin{itemize}[leftmargin=2em,itemsep=2pt]
+  \item 跨度 $36$~m，柱距 $6$~m，厂房总长 $90$~m；
+  \item 檐口高度 $9.0$~m，屋脊高度 $10.2$~m，屋面坡度 $1:15$；
+  \item 柱脚铰接，梁柱节点刚接；
+  \item 梁、柱为变截面焊接 H 型钢，截面编号 1-1～6-6；
+  \item 钢材 Q355，焊条 E50；
+  \item 荷载包括恒载、屋面活载（由雪荷载控制）、左风和右风。
+\end{itemize}
+
+例题采用结构矩阵分析方法计算各工况内力，并用承载能力极限状态组合进行构件和节点设计。
+本报告的目的是用 ApproxOperator 梁单元重建这一榀刚架的有限元模型，并把程序计算结果与例题逐项对比。
+
+% =====================================================================
+\section{有限元模型与基本假定}
+% =====================================================================
+
+\subsection{平面刚架与三维梁单元}
+
+ApproxOperator 的 Beam 单元是三维 Timoshenko 梁单元，每个节点 6 个自由度：
+\begin{equation}
+  \mathbf{u}_i = [u_{xi},\,u_{yi},\,u_{zi},\,\varphi_{xi},\,\varphi_{yi},\,\varphi_{zi}]^{\mathrm{T}} .
+\end{equation}
+本模型将刚架置于 $X$--$Z$ 平面，所有节点 $y=0$，并固定平面外自由度：
+\begin{equation}
+  u_y = 0,\qquad \varphi_x = 0,\qquad \varphi_z = 0 .
+\end{equation}
+实际求解的自由度为
+\begin{equation}
+  u_x,\qquad u_z,\qquad \varphi_y ,
+\end{equation}
+因此虽然单元公式是三维的，求解的问题是二维平面刚架。
+
+截面刚度对应关系为
+\begin{equation}
+  I_{zz} = I_x,\qquad I_{yy} = I_y,\qquad k_2 = k_3 = \kappa ,
+\end{equation}
+其中 $I_x$ 为平面内弯曲惯性矩，$I_y$ 为平面外弯曲惯性矩，$\kappa=5/6$ 为剪切修正系数。
+平面内弯曲绕整体 $Y$ 轴；平面外自由度被固定，因此 $I_y$ 不参与整体响应。
+
+\subsection{几何与网格}
+
+刚架中心线几何为：
+\begin{equation}
+  A(0,0),\quad B(0,9.0),\quad C(18,10.2),\quad D(36,9.0),\quad E(36,0).
+\end{equation}
+半跨斜梁水平分段为 $6.9+7.0+4.1=18.0$~m，与图 7.21 一致。
+柱和斜梁的变截面段按表 7.11 的截面点划分，每段再细分若干等截面梁单元：
+\begin{itemize}[leftmargin=2em,itemsep=2pt]
+  \item 左、右柱各 8 个单元；
+  \item 左斜梁：6、7、4 个单元；
+  \item 右斜梁：4、7、6 个单元。
+\end{itemize}
+总计 51 个节点、50 个 Seg2 线单元。
+Gmsh 中每个单元建立一个物理组 $\texttt{e1}\sim\texttt{e50}$，节点坐标取自单元端点的实际坐标。
+
+\subsection{截面与材料}
+
+表 7.11 给出的截面特性换算为国际单位制单位后存入程序中的截面数据结构 \texttt{Section}，见表~\ref{tab:section}。
+每个截面的几何参数包括面积 $A$、平面内惯性矩 $I_x$、平面外惯性矩 $I_y$、腹板高度 $h_w$、腹板厚度 $t_w$，
+翼缘统一取 $2\times250\times12$（梁）或 $2\times250\times14$（柱）。
+
+\begin{table}[H]
+\centering
+\small
+\caption{截面特性（由表 7.11 换算）}\label{tab:section}
+\begin{tabular}{lcccccc}
+\toprule
+截面 & $A$/cm$^2$ & $I_x$/cm$^4$ & $I_y$/cm$^4$ & $h_w$/mm & $t_w$/mm & $t_f$/mm \\
+\midrule
+1-1 & 130.08 & 163000 & 3125   & 876 & 8 & 12 \\
+2-2/3-3 & 94.08 & 33900 & 3125  & 426 & 8 & 12 \\
+4-4 & 114.08 & 91600 & 3125  & 676 & 8 & 12 \\
+5-5 & 139.76 & 182000 & 3645.8 & 872 & 8 & 14 \\
+6-6 & 99.76 & 29500 & 3645.83 & 372 & 8 & 14 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+变截面段内按截面高度线性插值，再由板件尺寸计算面积和惯性矩：
+\begin{align}
+  h(x) &= h_1 + \frac{x}{L}(h_2-h_1),\\
+  A &= 2b_f t_f + (h-2t_f)t_w,\\
+  I_x &= 2\left[\frac{b_f t_f^3}{12}+b_f t_f\left(\frac{h}{2}-\frac{t_f}{2}\right)^2\right]
+        +\frac{t_w(h-2t_f)^3}{12}.
+\end{align}
+这样得到的 $I_x$ 沿变截面段非线性变化，比直接线性插值 $I_x$ 更接近实际截面。
+
+材料参数为
+\begin{equation}
+  E = 2.06\times10^{11}~\mathrm{Pa},\qquad
+  G = 7.9\times10^{10}~\mathrm{Pa},\qquad
+  \kappa = \frac{5}{6}.
+\end{equation}
+
+\subsection{边界条件}
+
+\begin{itemize}[leftmargin=2em,itemsep=2pt]
+  \item 柱脚 $A$、$E$ 铰接：$u_x=u_z=0$，$\varphi_y$ 自由；
+  \item 梁柱节点 $B$、$D$ 和屋脊 $C$ 刚接：节点位移和转角连续；
+  \item 所有节点平面外自由度 $u_y$、$\varphi_x$、$\varphi_z$ 固定。
+\end{itemize}
+因此非支座节点自由度为 $(u_x,u_z,\varphi_y)$，支座节点仅 $\varphi_y$ 自由。
+
+\subsection{荷载工况与等效节点荷载}
+
+按例题，取一榀中间区刚架、从属宽度 6~m，荷载标准值见表~\ref{tab:load}。
+\begin{table}[H]
+\centering
+\small
+\caption{各工况荷载标准值}\label{tab:load}
+\begin{tabular}{lll}
+\toprule
+工况 & 作用位置 & 数值 \\
+\midrule
+恒载 & 屋面斜梁 & $2.8864$~kN/m（竖向向下） \\
+     & 柱身     & $2.88$~kN/m（竖向向下） \\
+活载 & 屋面斜梁 & $3.007$~kN/m（竖向向下） \\
+左风 & 左柱 $AB$ & $+0.51$~kN/m（水平向右） \\
+     & 右柱 $DE$ & $+1.09$~kN/m（水平向右，风吸力） \\
+     & 左半跨屋面 $BC$ & $2.01$~kN/m（屋面外法向，吸力） \\
+     & 右半跨屋面 $CD$ & $1.27$~kN/m（屋面外法向，吸力） \\
+右风 & 与左风关于屋脊镜像 & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+梁单元上的分布荷载按一致节点力等效为节点力和节点弯矩：
+\begin{align}
+  q_a &= q_x e_x + q_z e_z,\qquad q_t = q_x n_x + q_z n_z,\\
+  F_{x1} &= \frac{q_a L}{2}e_x+\frac{q_t L}{2}n_x,\qquad
+  F_{z1} = \frac{q_a L}{2}e_z+\frac{q_t L}{2}n_z,\\
+  M_{1} &= -\frac{q_t L^2}{12},\qquad
+  M_{2} = \frac{q_t L^2}{12},
+\end{align}
+其中 $\mathbf{e}=(e_x,e_z)$ 为梁轴向单位向量，平面内法向取
+\[
+\mathbf{n}=(-e_z,\,e_x),
+\]
+$M_1$、$M_2$ 为绕整体 $Y$ 轴、按右手螺旋规定的节点弯矩；右端节点力与左端相同。
+
+\subsection{荷载组合}
+
+承载能力极限状态按 GB 50068/GB 50009 取分项系数 $\gamma_G=1.3$（恒载不利）、$\gamma_Q=1.5$，组合值系数：风 $\psi_c=0.6$、活载 $\psi_c=0.7$。
+程序计算的 ULS 组合包括
+\begin{align}
+  &1.3\text{恒}+1.5\text{活},\\
+  &1.0\text{恒}+1.5\text{左风},\qquad 1.0\text{恒}+1.5\text{右风},\\
+  &1.3\text{恒}+1.5\text{活}+0.9\text{左风},\qquad
+   1.3\text{恒}+1.5\text{活}+0.9\text{右风},\\
+  &1.3\text{恒}+1.5\text{左风}+1.05\text{活},\qquad
+   1.3\text{恒}+1.5\text{右风}+1.05\text{活},
+\end{align}
+其中 $0.9=1.5\times0.6$，$1.05=1.5\times0.7$。
+
+正常使用极限状态标准组合取
+\begin{align}
+  &1.0\text{恒}+1.0\text{活}+0.6\text{左/右风},\\
+  &1.0\text{恒}+1.0\text{左/右风}+0.7\text{活},
+\end{align}
+挠度验算最终采用活载主导、伴随风 $0.6$ 的标准组合。
+
+% =====================================================================
+\section{ApproxOperator 实现}
+\label{sec:impl}
+% =====================================================================
+
+一榀门式刚架的程序实现分为单元刚度组装、网格与物理组读取、工况荷载与求解、后处理四个部分。
+单元刚度矩阵由 ApproxOperator.Beam 的四个积分算子组装，整体流程见 Algorithm~\ref{alg:portal}；
+实际源文件为 \texttt{portal\_frame\_check.jl}。
+
+\subsection{Beam 刚度矩阵}
+
+对每个梁单元，用 ApproxOperator.Beam 的四个积分算子组装刚度矩阵的四个块：
+\begin{equation}
+  \mathbf{K}_e =
+  \begin{bmatrix}
+    \mathbf{K}_{uu} & \mathbf{K}_{u\varphi}\\
+    \mathbf{K}_{\varphi u} & \mathbf{K}_{\varphi\varphi}
+  \end{bmatrix},
+\end{equation}
+分别对应
+\begin{equation}
+  \int \varepsilon^{u}N^{u}\,\mathrm{d}\Omega,\quad
+  \int \varepsilon^{u}N^{\varphi}\,\mathrm{d}\Omega,\quad
+  \int \varepsilon^{\varphi}N^{u}\,\mathrm{d}\Omega,\quad
+  \int \varepsilon^{\varphi}N^{\varphi}\,\mathrm{d}\Omega .
+\end{equation}
+
+单元属性通过 \texttt{prescribe!} 赋予：
+\begin{equation}
+  E,\qquad G_e=\frac{\kappa G A_w}{\kappa A}=\frac{G h_w t_w}{A},\qquad A,\qquad
+  I_{yy}=I_y,\qquad I_{zz}=I_x,\qquad
+  I_{yz}=0,\qquad k_2=k_3=\kappa ,
+\end{equation}
+其中 $A_w=h_w t_w$ 为腹板剪切面积。这样：
+\begin{itemize}[leftmargin=2em,itemsep=2pt]
+  \item 轴向刚度为 $EA$；
+  \item 平面内弯曲刚度为 $E I_x$（对应 $I_{zz}$）；
+  \item 平面内剪切刚度为 $\kappa G_e A = \kappa G A_w$；
+  \item 平面外自由度被固定，$I_{yy}$ 不参与。
+\end{itemize}
+
+\subsection{整体实现流程}
+
+Algorithm~\ref{alg:portal} 给出从几何生成、网格读取、刚度组装、工况求解到内力提取和验算的完整伪代码，
+其中 \texttt{prescribe!}、\texttt{getElements} 与四个 Beam 算子对应 ApproxOperator 接口，其余函数均定义在 \texttt{portal\_frame\_check.jl} 中。
+
+\begin{algorithm}[H]
+\caption{一榀门式刚架 ApproxOperator 有限元实现流程}
+\label{alg:portal}
+\begin{algorithmic}[1]
+\Require 刚架几何、截面表 7.11、材料 $E,G,\kappa$、工况集合 $\mathcal{C}=\{\text{恒载},\text{活载},\text{左风},\text{右风}\}$
+\Ensure 位移 $\mathbf{d}$、截面内力 $(M,N,V)$、荷载组合包络与验算结论
+\State \textbf{生成几何}：\texttt{build\_geometry!} 按 $A(0,0)$、$B(0,9.0)$、$C(18,10.2)$、$D(36,9.0)$、$E(36,0)$ 建立网格，并记录单元起止截面与中点参数 $t_{\mathrm{mid}}$
+\State \textbf{生成/读取网格}：\texttt{load\_mesh} 优先读取 \texttt{msh/portal\_frame.msh}；若不存在，则由 \texttt{build\_mesh} 用 Gmsh 生成 Seg2 线单元，并为每个单元建立物理组 \texttt{e1}$\sim$\texttt{e50}
+\State \textbf{读取网格数据}：由 \texttt{getPhysicalGroups()} 与节点读取接口得到物理组和节点坐标 $\boldsymbol{X}_i$；$N=\text{length}(\boldsymbol{X}_i)$，$\nu=3N$ 为平动自由度数
+\State \textbf{组装整体刚度}：调用 \texttt{assemble\_frame}，初始化 $\mathbf{K}_{uu},\mathbf{K}_{u\varphi},\mathbf{K}_{\varphi u},\mathbf{K}_{\varphi\varphi}=\mathbf{0}$
+\For{$k=1,\dots,50$}
+  \State 用 \texttt{getElements} 取出物理组 \texttt{e}$k$ 对应的单元
+  \State 由 \texttt{sec\_at} 按单元中点截面高度插值得到 $A,I_x,I_y,h_w,t_w$，并计算 $G_e=\kappa G h_w t_w/(\kappa A)$
+  \State 用 \texttt{prescribe!} 赋予 $E,G_e,A,I_{yy}=I_y,I_{zz}=I_x,I_{yz}=0,k_2=k_3=\kappa$
+  \State \textbf{计算形函数}：调用 $\mathrm{set}\nabla\text{\bM}!$ 在 Gauss 积分点上计算 $N_I$ 与 $\partial N_I/\partial x$
+  \State 用 $\int\varepsilon^{u}N^{u}\mathrm{d}\Omega$、$\int\varepsilon^{u}N^{\varphi}\mathrm{d}\Omega$、$\int\varepsilon^{\varphi}N^{u}\mathrm{d}\Omega$、$\int\varepsilon^{\varphi}N^{\varphi}\mathrm{d}\Omega$ 分别累加到 $\mathbf{K}_{uu},\mathbf{K}_{u\varphi},\mathbf{K}_{\varphi u},\mathbf{K}_{\varphi\varphi}$
+\EndFor
+\State 组装 $\mathbf{K}=\begin{bmatrix}\mathbf{K}_{uu}&\mathbf{K}_{u\varphi}\\ \mathbf{K}_{\varphi u}&\mathbf{K}_{\varphi\varphi}\end{bmatrix}$；\texttt{free\_dofs} 选取平面内自由度：柱脚节点仅保留 $\varphi_y$，其余节点保留 $(u_x,u_z,\varphi_y)$
+\For{每个工况 $c\in\mathcal{C}$}
+  \State \textbf{等效节点荷载}：\texttt{case\_q} 给出各单元 $(q_x,q_z)$，\texttt{add\_dist\_load!} 将一致节点力累加到 \texttt{f}
+  \State \textbf{求解位移}：$\mathbf{d}=\mathbf{K}\backslash\mathbf{f}$，约束自由度位移为零
+  \For{每个控制截面所在单元 $k$}
+    \State 调用 $\mathrm{set}\nabla\text{\bM}!$ 与同一套 Beam 算子重组该单元 $\mathbf{K}_e$，计算 $\mathbf{f}_e=\mathbf{K}_e\mathbf{d}_e$
+    \State 扣除分布荷载一致节点力 $\mathbf{f}_e^{\mathrm{dist}}$，得 $\mathbf{f}_e^{\mathrm{int}}=\mathbf{K}_e\mathbf{d}_e-\mathbf{f}_e^{\mathrm{dist}}$
+    \State 按单元方向 $\mathbf{e}$ 与法向 $\mathbf{n}$ 分解为 $N,V,M$，按截面所在端修正符号，存入 \texttt{forces\_all}
+  \EndFor
+\EndFor
+\State \textbf{组合与包络}：按分项系数线性叠加各工况内力与位移；对 7 组 ULS 组合分别按 $|M|$、$|N|$、$|V|$ 最大用 \texttt{maxM}、\texttt{maxN}、\texttt{maxV} 取包络，并保留同一组合下的其余内力
+\State \textbf{验算与输出}：进行宽厚比、有效截面、抗剪、强度、稳定、节点、拼接、柱脚和位移验算
+\State \Return $\mathbf{d}$、$(M,N,V)$、组合包络与验算结论
+\end{algorithmic}
+\end{algorithm}
+
+后处理中，\texttt{element\_load\_vector} 给出与 \texttt{add\_dist\_load!} 相同的一致节点力向量，
+从 $\mathbf{K}_e\mathbf{d}_e$ 中扣除分布荷载贡献：
+\begin{equation}
+  \mathbf{f}_e^{\mathrm{int}} = \mathbf{K}_e \mathbf{d}_e - \mathbf{f}_e^{\mathrm{dist}} .
+\end{equation}
+求解前按置零置一法施加位移边界条件：约束自由度对应的行、列置零，主对角线置 1，右端项置零，
+因此解出的 $\mathbf{d}$ 在约束自由度上为零。
+
+% =====================================================================
+\section{程序结构与计算流程}
+% =====================================================================
+
+程序文件 \texttt{portal\_frame\_check.jl} 的主要函数见表~\ref{tab:func}。
+
+\begin{table}[H]
+\centering
+\small
+\caption{程序主要函数}\label{tab:func}
+\begin{tabular}{ll}
+\toprule
+函数 & 作用 \\
+\midrule
+\texttt{build\_geometry!} & 生成节点、单元及截面分段信息 \\
+\texttt{build\_mesh}/\texttt{load\_mesh} & Gmsh 建模/读取网格文件 \\
+\texttt{assemble\_frame} & 用 Beam 算子组装整体刚度矩阵 $\mathbf{K}$ \\
+\texttt{case\_q} & 按工况返回单元分布荷载 $(q_x,q_z)$ \\
+\texttt{add\_dist\_load!} & 分布荷载等效节点力组装到 \texttt{f} \\
+\texttt{element\_load\_vector} & 单元一致节点力向量 \\
+\texttt{free\_dofs} & 选取平面内待求自由度 \\
+\texttt{element\_end\_force} & 回代单元端部内力 \\
+\texttt{$\varphi$\_b\_class} & 按 GB 50017 b 类截面计算稳定系数 $\varphi$ \\
+\texttt{main} & 工况循环、组合、位移、全部验算与输出 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+整体计算流程为
+\begin{equation}
+  \text{几何/网格}
+  \xrightarrow{\text{组装}} \mathbf{K},\ \mathbf{f}
+  \xrightarrow{\mathbf{K}\mathbf{d}=\mathbf{f}} \mathbf{d}
+  \rightarrow (M,N,V)
+  \rightarrow \text{组合}
+  \rightarrow \text{强度/稳定/抗剪/节点/位移}.
+\end{equation}
+位移组合由各工况位移向量线性叠加得到，内力组合同样由各工况内力线性叠加得到。
+
+% =====================================================================
+\section{与例题对比}
+% =====================================================================
+
+\subsection{各工况内力}
+
+恒载、活载和左风工况的截面内力模型值与例题值对比分别见表~\ref{tab:dead}～\ref{tab:wind}。
+右风为左风关于屋脊的镜像，程序与例题右半边值对应。
+
+\begin{table}[H]
+\centering
+\small
+\caption{恒载内力：模型 vs 例题}\label{tab:dead}
+\begin{tabular}{lrrrrrr}
+\toprule
+截面 & $M_{\mathrm{FEM}}$ & $M_{\mathrm{ex}}$ & $N_{\mathrm{FEM}}$ & $N_{\mathrm{ex}}$ & $V_{\mathrm{FEM}}$ & $V_{\mathrm{ex}}$ \\
+     & kN$\cdot$m & kN$\cdot$m & kN & kN & kN & kN \\
+\midrule
+1-1 & -308.23 & -308.10 & 37.64 & 37.60 & 49.68 & 49.60 \\
+2-2 & -33.56 & -34.10 & 36.31 & 36.30 & 29.76 & 29.70 \\
+3-3 & 104.36 & 103.50 & 34.96 & 34.90 & 9.56 & 9.50 \\
+4-4 & 119.31 & 118.30 & 34.17 & 34.20 & -2.28 & -2.30 \\
+5-5 & -308.23 & -308.10 & 52.07 & 52.00 & -34.25 & -34.20 \\
+6-6 & 0.00 & 0.00 & 77.99 & 77.27 & -34.25 & -34.20 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\small
+\caption{活载内力：模型 vs 例题}\label{tab:live}
+\begin{tabular}{lrrrrrr}
+\toprule
+截面 & $M_{\mathrm{FEM}}$ & $M_{\mathrm{ex}}$ & $N_{\mathrm{FEM}}$ & $N_{\mathrm{ex}}$ & $V_{\mathrm{FEM}}$ & $V_{\mathrm{ex}}$ \\
+     & kN$\cdot$m & kN$\cdot$m & kN & kN & kN & kN \\
+\midrule
+1-1 & -321.11 & -321.00 & 39.21 & 39.20 & 51.75 & 51.60 \\
+2-2 & -34.96 & -35.50 & 37.82 & 37.80 & 31.00 & 30.90 \\
+3-3 & 108.72 & 107.80 & 36.42 & 36.40 & 9.96 & 9.90 \\
+4-4 & 124.30 & 124.20 & 35.60 & 35.60 & -2.37 & -2.40 \\
+5-5 & -321.11 & -321.00 & 54.25 & 54.10 & -35.68 & -35.70 \\
+6-6 & 0.00 & 0.00 & 54.25 & 54.10 & -35.68 & -35.70 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\small
+\caption{左风内力：模型 vs 例题}\label{tab:wind}
+\begin{tabular}{lrrrrrr}
+\toprule
+截面 & $M_{\mathrm{FEM}}$ & $M_{\mathrm{ex}}$ & $N_{\mathrm{FEM}}$ & $N_{\mathrm{ex}}$ & $V_{\mathrm{FEM}}$ & $V_{\mathrm{ex}}$ \\
+     & kN$\cdot$m & kN$\cdot$m & kN & kN & kN & kN \\
+\midrule
+1-1 & 202.20 & 203.00 & -22.42 & -22.50 & -33.00 & -33.00 \\
+2-2 & 22.08 & 22.50 & -22.42 & -22.50 & -19.10 & -19.10 \\
+3-3 & -62.42 & -62.40 & -22.42 & -22.80 & -4.99 & -5.10 \\
+4-4 & -65.97 & -66.00 & -22.42 & -22.80 & 3.27 & 3.30 \\
+5-5 & 202.20 & 203.00 & -34.41 & -34.50 & 20.17 & 20.30 \\
+6-6 & 0.00 & 0.00 & -34.41 & -34.50 & 24.76 & 24.80 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{荷载组合与包络}
+
+程序对全部 7 组 ULS 组合取包络；各截面仍由 $1.3\text{恒}+1.5\text{活}$ 控制，与例题表 7.17 的最不利组合一致。
+控制组合的内力对比见表~\ref{tab:combo}。
+
+\begin{table}[H]
+\centering
+\small
+\caption{控制组合 $1.3$恒$+1.5$活内力：模型 vs 例题}\label{tab:combo}
+\begin{tabular}{lrrrrrr}
+\toprule
+截面 & $M_{\mathrm{FEM}}$ & $M_{\mathrm{ex}}$ & $N_{\mathrm{FEM}}$ & $N_{\mathrm{ex}}$ & $V_{\mathrm{FEM}}$ & $V_{\mathrm{ex}}$ \\
+     & kN$\cdot$m & kN$\cdot$m & kN & kN & kN & kN \\
+\midrule
+1-1 & -882.35 & -882.03 & 107.74 & 107.68 & 142.21 & 141.88 \\
+2-2 & -96.06 & -97.58 & 103.94 & 103.89 & 85.20 & 84.96 \\
+3-3 & 298.74 & 296.25 & 100.08 & 99.97 & 27.36 & 27.20 \\
+4-4 & 341.55 & 340.09 & 97.82 & 97.86 & -6.52 & -6.59 \\
+5-5 & -882.35 & -882.03 & 149.06 & 148.75 & -98.04 & -98.01 \\
+6-6 & 0.00 & 0.00 & 182.76 & 181.60 & -98.04 & -98.01 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{截面强度、宽厚比、有效截面与抗剪}
+
+轴力+弯矩强度按
+\begin{equation}
+  \sigma = \frac{|N|}{A}+\frac{|M|}{W_x}\le f=305~\mathrm{N/mm^2}
+\end{equation}
+计算，结果见表~\ref{tab:strength}。
+
+\begin{table}[H]
+\centering
+\small
+\caption{截面强度：模型 vs 例题}\label{tab:strength}
+\begin{tabular}{lccc}
+\toprule
+截面 & $\sigma_{\max}$(模型) & $\sigma_{\max}$(例题) & 判定 \\
+     & N/mm$^2$ & N/mm$^2$ & \\
+\midrule
+1-1 & 251.73 & 251.64 & 满足 \\
+2-2 & 74.75 & 75.75 & 满足 \\
+3-3 & 208.74 & 207.07 & 满足 \\
+4-4 & 139.08 & 138.53 & 满足 \\
+5-5 & 229.34 & 229.23 & 满足 \\
+6-6 & 18.32 & 18.20 & 满足 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{宽厚比}
+梁、柱翼缘 $b/t$ 分别为 $10.083$、$8.643$，均小于限值 $15\sqrt{235/355}=12.204$；
+各截面腹板 $h_w/t_w$ 为 $109.5$、$53.25$、$53.25$、$84.5$、$109.0$、$46.5$，均小于 250。全部满足。
+
+\paragraph{有效截面}
+按例题公式计算腹板有效宽度，$\lambda_p$ 在 $0.268\sim0.657$ 之间，各截面 $\rho=1.0$，全截面有效。
+因此强度验算可直接采用毛截面 $A$、$W_x$。
+
+\paragraph{抗剪}
+按例题楔形梁段抗剪公式：
+\[
+  V_d=\chi_{\mathrm{top}}\varphi_s h_{w1}t_w f_v .
+\]
+梁 1-1 截面 $V_{\max}=142.21$~kN，$V_d=333.65$~kN（例题 $334.45$~kN）；
+柱 5-5 截面 $V_{\max}=98.04$~kN，$V_d=233.26$~kN（例题 $236.497$~kN）。
+均有 $V_{\max}<V_d$ 且 $V_{\max}<0.5V_d$，剪切对强度的影响可以忽略。
+
+% ---------------------------------------------------------------------
+\subsection{稳定性}
+
+\paragraph{梁平面外稳定}
+按例题对 1-1～2-2 楔形梁段计算：
+\begin{itemize}[leftmargin=2em,itemsep=2pt]
+  \item 方案(1)（隅撑-檩条支撑）：$M_{\mathrm{cr}}=1.723\times10^9$~N$\cdot$mm，
+        $\lambda_b=0.8855$，$\varphi_b=0.6017$，$\sigma=385.33$~N/mm$^2$（例题 $385.26$），不满足；
+  \item 方案(2)（一个翼缘侧向支撑 $L=3000$~mm）：$M_{\mathrm{cr}}=3.246\times10^9$~N$\cdot$mm，
+        $\lambda_b=0.6452$，$\varphi_b=0.7718$，$\sigma=300.42$~N/mm$^2$（例题 $300.36$），满足。
+\end{itemize}
+最终方案采用方案(2)。
+
+\paragraph{柱平面内稳定}
+按 GB 50017 b 类截面公式计算 $\varphi_x=0.3135$（例题查表值 $0.3136$）；
+$\mu=4.9574$，$\lambda_x=120.703$，$N_{\mathrm{cr}}=1950.4$~kN。
+按 GB 51022--2015，$\eta_t$ 按换算长细比取值：当 $\bar\lambda_1>1.2$ 时取 $\eta_t=1$，当 $\bar\lambda_1\le1.2$ 时取
+\[
+\eta_t=\frac{A_0}{A_1}+\left(1-\frac{A_0}{A_1}\right)\frac{\bar\lambda_1^2}{1.44},
+\]
+其中 $A_0$、$A_1$ 分别为小端和大端毛截面面积。本例 $\bar\lambda_1=1.594>1.2$，取 $\eta_t=1$。
+\begin{equation}
+  \frac{N_1}{\eta_t\varphi_x A_{e1}}
+  +\frac{M_1}{(1-N_1/N_{\mathrm{cr}})W_{e1}}
+  = 270.79~\mathrm{N/mm^2}<305~\mathrm{N/mm^2},
+\end{equation}
+满足（例题 $270.578$~N/mm$^2$）。
+
+\paragraph{柱平面外稳定}
+按 GB 50017 b 类截面公式计算 $\varphi_y=0.7377$（例题查表值 $0.73788$）；
+$M_{\mathrm{cr}}=4.044\times10^9$~N$\cdot$mm，$\varphi_b=0.7985$，稳定比为 $0.9003<1.0$（例题 $0.8999$），满足。
+
+% ---------------------------------------------------------------------
+\subsection{节点与柱脚}
+
+\paragraph{梁柱节点（1-1，M27 10.9 级）}
+\begin{itemize}[leftmargin=2em,itemsep=2pt]
+  \item $N_{t1}=222.538$~kN $<0.8P=232$~kN（例题 $222.458$）；
+  \item $N_v=796.58$~kN $>V=142.21$~kN（例题 $796.74$）；
+  \item 端板厚度 $t_1=32.68$~mm、$t_2=20.00$~mm、$t_3=26.47$~mm，按例题取 $0.9t_1=29.4$~mm，向上取 $t=30$~mm；
+  \item 节点域剪应力 $\tau=140.54$~N/mm$^2$ $<f_v=175$~N/mm$^2$（例题 $140.49$）；
+  \item 节点刚度 $R=4.0375\times10^{11}$~N$\cdot$mm $>25EI/l=1.1530\times10^{11}$~N$\cdot$mm，满足（例题 $R=4.037\times10^{11}$~N$\cdot$mm）；
+  \item 端板螺栓处腹板强度 $\sigma=333.23$~N/mm$^2$ $>305$~N/mm$^2$，不满足（例题 $333.11$，同样不满足）。
+\end{itemize}
+
+\paragraph{梁拼接 2-2（M16 10.9 级）}
+$N_{t1}=50.553$~kN $<80$~kN（例题 $51.561$），$N_{t2}=28.492$~kN $<80$~kN（例题 $29.152$），
+$N_v=216.86$~kN $>V=85.20$~kN（例题 $215.358$），端板取 $t=14$~mm，满足。
+
+\paragraph{梁拼接 3-3（M24 10.9 级）}
+模型 $N_{t1}=189.028$~kN $>180$~kN，超限 $5.02\%$，判定为临界；
+例题内力下 $N_{t1}=187.361$~kN，超限 $4.09\%\le5\%$，可接受。
+其余 $N_{t2}=104.629$~kN $<180$~kN，$N_v=383.709$~kN $>V=27.36$~kN，端板取 $t=28$~mm，均满足。
+
+\paragraph{柱脚}
+底板应力 $q=1.448$~N/mm$^2$ $<f_c=9.6$~N/mm$^2$（例题 $1.439$）；
+底板厚度 $\delta=12.96$~mm，取 14~mm（例题 $12.91$~mm）；
+柱脚抗剪 $V_h=0.4N=73.10$~kN $<V=98.04$~kN，不满足，需要设置抗剪连接件（例题 $72.64<98.01$，同样不满足）。
+
+% ---------------------------------------------------------------------
+\subsection{位移}
+
+左风、右风标准工况：
+\begin{itemize}[leftmargin=2em,itemsep=2pt]
+  \item 左风 $u_B=11.225$~mm，$u_D=3.832$~mm；
+  \item 右风 $u_B=-3.832$~mm，$u_D=-11.225$~mm。
+\end{itemize}
+全部 ULS 组合的柱顶水平位移最大值为 $22.54$~mm（$1.3\text{恒}+1.5\text{活}+0.9\text{右风}$，B 点），
+例题为 $22.0$~mm，相差 $2.4\%$，限值 $h/60=146.25$~mm，满足。
+
+标准组合位移：
+\begin{itemize}[leftmargin=2em,itemsep=2pt]
+  \item $1.0\text{恒}+1.0\text{活}+0.6\text{风}$：梁跨中相对挠度 $w_{\mathrm{rel}}=-178.63$~mm，
+        例题 $183.82$~mm，相差 $2.82\%$，限值 $l/180=197.78$~mm，满足。
+\end{itemize}
+其中相对挠度定义为
+\begin{equation}
+  w_{\mathrm{rel}} = w_C - \frac{1}{2}(w_B+w_D),
+\end{equation}
+即扣除两端支座竖向位移后的梁跨中挠度。位移以整体 $Z$ 轴向上为正，向下挠度为负。
+
+% =====================================================================
+\section{结论}
+% =====================================================================
+
+\begin{enumerate}[leftmargin=2em,itemsep=2pt]
+  \item 用 ApproxOperator Beam 算子建立的一榀平面刚架模型能够正确完成 $K\mathbf{d}=\mathbf{f}$ 求解，各工况内力与例题吻合，多数误差在 $1\%$ 以内；
+  \item 7 组 ULS 组合已全部计算，控制组合 $1.3\text{恒}+1.5\text{活}$ 的内力与例题表 7.17 一致；
+  \item 宽厚比、有效截面、抗剪、截面强度、柱平面内/外稳定、节点刚度、2-2 梁拼接、柱脚底板应力与厚度均满足，并与例题基本一致；
+  \item 梁平面外稳定方案(1)、梁柱节点端板螺栓处腹板强度、柱脚抗剪均不满足，例题也给出相同结论，需要分别采用侧向支撑、局部加劲/加厚和抗剪连接件；
+  \item 3-3 梁拼接螺栓拉力处于临界：例题内力下超限 $4.09\%\le5\%$ 可接受，模型内力下 $5.02\%$，略超 $5\%$；
+  \item 柱顶水平位移 $22.54$~mm（例题 $22.0$~mm）、标准组合梁跨中挠度 $178.63$~mm（例题 $183.82$~mm），分别相差 $2.4\%$ 和 $2.82\%$，均在模型精度范围内。
+\end{enumerate}
+
+\end{document}
