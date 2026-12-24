@@ -13,11 +13,11 @@ struct Section
     tw::Float64     # 腹板厚度 m
 end
 
-const sec1 = Section("1-1", 130.08e-4, 163000e-8, 3125e-8, 0.876, 0.008)
-const sec2 = Section("2-2/3-3", 94.08e-4, 33900e-8, 3125e-8, 0.426, 0.008)
-const sec4 = Section("4-4", 114.08e-4, 91600e-8, 3125e-8, 0.676, 0.008)
-const sec5 = Section("5-5", 139.76e-4, 182000e-8, 3645.8e-8, 0.872, 0.008)
-const sec6 = Section("6-6", 99.76e-4, 29500e-8, 3645.83e-8, 0.372, 0.008)
+const sec₁ = Section("1-1", 130.08e-4, 163000e-8, 3125e-8, 0.876, 0.008)
+const sec₂ = Section("2-2/3-3", 94.08e-4, 33900e-8, 3125e-8, 0.426, 0.008)
+const sec₄ = Section("4-4", 114.08e-4, 91600e-8, 3125e-8, 0.676, 0.008)
+const sec₅ = Section("5-5", 139.76e-4, 182000e-8, 3645.8e-8, 0.872, 0.008)
+const sec₆ = Section("6-6", 99.76e-4, 29500e-8, 3645.83e-8, 0.372, 0.008)
 
 const E = 2.06e11
 const G = 7.9e10
@@ -54,8 +54,6 @@ const EXAMPLES = Dict(
         "5-5" => (203.0, -34.5, 20.3),
         "6-6" => (0.0, -34.5, 24.8),
     ),
-    # 右风 = 左风的镜像：取表 7.14 中右半边（D 侧）的左风值，
-    # 符号按本程序的左半边构件方向转换
     :windR => Dict(
         "1-1" => (146.4, -22.8, -23.2),
         "2-2" => (16.1, -22.8, -14.5),
@@ -77,22 +75,22 @@ function sec_at(e)
     tf = is_raf ? 0.012 : 0.014
     bf = 0.250
     tw = 0.008
-    h1 = e.s1.hw + 2 * tf
-    h2 = e.s2.hw + 2 * tf
-    h = lerp(h1, h2, e.tmid)
+    h₁ = e.s₁.hw + 2 * tf
+    h₂ = e.s₂.hw + 2 * tf
+    h = lerp(h₁, h₂, e.tmid)
     hw = h - 2 * tf
     A = 2 * bf * tf + hw * tw
     Ix = 2 * (bf * tf^3 / 12 + bf * tf * (h / 2 - tf / 2)^2) + tw * hw^3 / 12
-    Iy = lerp(e.s1.Iy, e.s2.Iy, e.tmid)
+    Iy = lerp(e.s₁.Iy, e.s₂.Iy, e.tmid)
     return Section("geom", A, Ix, Iy, hw, tw)
 end
 
 # 节点与单元
 mutable struct FElem
-    n1::Int
-    n2::Int
-    s1::Section
-    s2::Section
+    n₁::Int
+    n₂::Int
+    s₁::Section
+    s₂::Section
     tmid::Float64
     tag::String
 end
@@ -110,16 +108,16 @@ function get_node(x::Float64, z::Float64)
     return length(NODES)
 end
 
-function add_chain!(x1, z1, x2, z2, n::Int, s1::Section, s2::Section, tag::String)
-    n1 = get_node(x1, z1)
+function add_chain!(x₁, z₁, x₂, z₂, n::Int, s₁::Section, s₂::Section, tag::String)
+    n₁ = get_node(x₁, z₁)
     for k in 1:n
-        t2 = k / n
-        x = lerp(x1, x2, t2)
-        z = lerp(z1, z2, t2)
-        n2 = get_node(x, z)
+        t₂ = k / n
+        x = lerp(x₁, x₂, t₂)
+        z = lerp(z₁, z₂, t₂)
+        n₂ = get_node(x, z)
         tm = (k - 0.5) / n
-        push!(ELEMS, FElem(n1, n2, s1, s2, tm, tag))
-        n1 = n2
+        push!(ELEMS, FElem(n₁, n₂, s₁, s₂, tm, tag))
+        n₁ = n₂
     end
 end
 
@@ -127,17 +125,17 @@ function build_geometry!()
     empty!(NODES)
     empty!(ELEMS)
     # 左柱 A→B：6-6 底 → 5-5 顶
-    add_chain!(0.0, 0.0, 0.0, h_eave, 8, sec6, sec5, "Lcol")
+    add_chain!(0.0, 0.0, 0.0, h_eave, 8, sec₆, sec₅, "Lcol")
     # 左斜梁 B→C：1-1 → 2-2/3-3 → 2-2/3-3 → 4-4
-    add_chain!(0.0, h_eave, 6.9, z_rafter(6.9), 6, sec1, sec2, "Lraf1")
-    add_chain!(6.9, z_rafter(6.9), 13.9, z_rafter(13.9), 7, sec2, sec2, "Lraf2")
-    add_chain!(13.9, z_rafter(13.9), 18.0, h_ridge, 4, sec2, sec4, "Lraf3")
+    add_chain!(0.0, h_eave, 6.9, z_rafter(6.9), 6, sec₁, sec₂, "Lraf1")
+    add_chain!(6.9, z_rafter(6.9), 13.9, z_rafter(13.9), 7, sec₂, sec₂, "Lraf2")
+    add_chain!(13.9, z_rafter(13.9), 18.0, h_ridge, 4, sec₂, sec₄, "Lraf3")
     # 右斜梁 C→D：4-4 → 2-2/3-3 → 2-2/3-3 → 1-1
-    add_chain!(18.0, h_ridge, 22.1, z_rafter(22.1), 4, sec4, sec2, "Rraf1")
-    add_chain!(22.1, z_rafter(22.1), 29.1, z_rafter(29.1), 7, sec2, sec2, "Rraf2")
-    add_chain!(29.1, z_rafter(29.1), 36.0, h_eave, 6, sec2, sec1, "Rraf3")
+    add_chain!(18.0, h_ridge, 22.1, z_rafter(22.1), 4, sec₄, sec₂, "Rraf1")
+    add_chain!(22.1, z_rafter(22.1), 29.1, z_rafter(29.1), 7, sec₂, sec₂, "Rraf2")
+    add_chain!(29.1, z_rafter(29.1), 36.0, h_eave, 6, sec₂, sec₁, "Rraf3")
     # 右柱 D→E：5-5 顶 → 6-6 底
-    add_chain!(36.0, h_eave, 36.0, 0.0, 8, sec5, sec6, "Rcol")
+    add_chain!(36.0, h_eave, 36.0, 0.0, 8, sec₅, sec₆, "Rcol")
     return nothing
 end
 
@@ -148,7 +146,7 @@ function build_mesh()
     pts = [gmsh.model.geo.addPoint(x, 0.0, z) for (x, z) in NODES]
     lines = Int[]
     for e in ELEMS
-        push!(lines, gmsh.model.geo.addLine(pts[e.n1], pts[e.n2]))
+        push!(lines, gmsh.model.geo.addLine(pts[e.n₁], pts[e.n₂]))
     end
     gmsh.model.geo.synchronize()
     for (k, l) in enumerate(lines)
@@ -216,38 +214,38 @@ function assemble_frame(mesh_nodes, entities)
 end
 
 function add_dist_load!(f, nu, mesh_nodes, e::FElem, qx, qz)
-    x1, z1 = NODES[e.n1]
-    x2, z2 = NODES[e.n2]
-    L = hypot(x2 - x1, z2 - z1)
-    ex = (x2 - x1) / L
-    ez = (z2 - z1) / L
+    x₁, z₁ = NODES[e.n₁]
+    x₂, z₂ = NODES[e.n₂]
+    L = hypot(x₂ - x₁, z₂ - z₁)
+    ex = (x₂ - x₁) / L
+    ez = (z₂ - z₁) / L
     nx = -ez
     nz = ex
     qa = qx * ex + qz * ez
     qt = qx * nx + qz * nz
-    I = gidx(mesh_nodes, x1, z1)
-    J = gidx(mesh_nodes, x2, z2)
-    fx1 = qa * L / 2 * ex + qt * L / 2 * nx
-    fz1 = qa * L / 2 * ez + qt * L / 2 * nz
-    fx2 = qa * L / 2 * ex + qt * L / 2 * nx
-    fz2 = qa * L / 2 * ez + qt * L / 2 * nz
-    f[3I-2] += fx1
-    f[3I]   += fz1
-    f[3J-2] += fx2
-    f[3J]   += fz2
+    I = gidx(mesh_nodes, x₁, z₁)
+    J = gidx(mesh_nodes, x₂, z₂)
+    fx₁ = qa * L / 2 * ex + qt * L / 2 * nx
+    fz₁ = qa * L / 2 * ez + qt * L / 2 * nz
+    fx₂ = qa * L / 2 * ex + qt * L / 2 * nx
+    fz₂ = qa * L / 2 * ez + qt * L / 2 * nz
+    f[3I-2] += fx₁
+    f[3I]   += fz₁
+    f[3J-2] += fx₂
+    f[3J]   += fz₂
     # 一致节点弯矩（绕整体 Y 轴），符号按 local n 方向
-    m1 = -qt * L^2 / 12
-    m2 =  qt * L^2 / 12
-    f[nu + 3I - 1] += m1
-    f[nu + 3J - 1] += m2
+    m₁ = -qt * L^2 / 12
+    m₂ =  qt * L^2 / 12
+    f[nu + 3I - 1] += m₁
+    f[nu + 3J - 1] += m₂
     return nothing
 end
 
 function case_q(e, case::Symbol)
-    x1, z1 = NODES[e.n1]
-    x2, z2 = NODES[e.n2]
-    xm = (x1 + x2) / 2
-    is_col = (abs(x1 - x2) < 1e-8)
+    x₁, z₁ = NODES[e.n₁]
+    x₂, z₂ = NODES[e.n₂]
+    xm = (x₁ + x₂) / 2
+    is_col = (abs(x₁ - x₂) < 1e-8)
     qx = 0.0; qz = 0.0
     if case === :dead
         if is_col
@@ -263,8 +261,8 @@ function case_q(e, case::Symbol)
         if is_col
             qx = xm < 18.0 ? 0.51e3 : 1.09e3
         else
-            L = hypot(x2 - x1, z2 - z1)
-            ex = (x2 - x1) / L; ez = (z2 - z1) / L
+            L = hypot(x₂ - x₁, z₂ - z₁)
+            ex = (x₂ - x₁) / L; ez = (z₂ - z₁) / L
             nx = -ez; nz = ex
             mag = xm < 18.0 ? 2.01e3 : 1.27e3
             qx = mag * nx; qz = mag * nz
@@ -273,8 +271,8 @@ function case_q(e, case::Symbol)
         if is_col
             qx = xm < 18.0 ? -1.09e3 : -0.51e3
         else
-            L = hypot(x2 - x1, z2 - z1)
-            ex = (x2 - x1) / L; ez = (z2 - z1) / L
+            L = hypot(x₂ - x₁, z₂ - z₁)
+            ex = (x₂ - x₁) / L; ez = (z₂ - z₁) / L
             nx = -ez; nz = ex
             mag = xm < 18.0 ? 1.27e3 : 2.01e3
             qx = mag * nx; qz = mag * nz
@@ -295,22 +293,22 @@ end
 # 单元分布荷载的一致节点力向量，顺序与 dofs 一致：
 # [uI(3), uJ(3), rI(3), rJ(3)]
 function element_load_vector(e::FElem, mesh_nodes, qx, qz)
-    x1, z1 = NODES[e.n1]
-    x2, z2 = NODES[e.n2]
-    L = hypot(x2 - x1, z2 - z1)
-    ex = (x2 - x1) / L
-    ez = (z2 - z1) / L
+    x₁, z₁ = NODES[e.n₁]
+    x₂, z₂ = NODES[e.n₂]
+    L = hypot(x₂ - x₁, z₂ - z₁)
+    ex = (x₂ - x₁) / L
+    ez = (z₂ - z₁) / L
     nx = -ez
     nz = ex
     qa = qx * ex + qz * ez
     qt = qx * nx + qz * nz
-    fx1 = qa * L / 2 * ex + qt * L / 2 * nx
-    fz1 = qa * L / 2 * ez + qt * L / 2 * nz
-    fx2 = fx1
-    fz2 = fz1
-    m1 = -qt * L^2 / 12
-    m2 = qt * L^2 / 12
-    return [fx1, 0.0, fz1, fx2, 0.0, fz2, 0.0, m1, 0.0, 0.0, m2, 0.0]
+    fx₁ = qa * L / 2 * ex + qt * L / 2 * nx
+    fz₁ = qa * L / 2 * ez + qt * L / 2 * nz
+    fx₂ = fx₁
+    fz₂ = fz₁
+    m₁ = -qt * L^2 / 12
+    m₂ = qt * L^2 / 12
+    return [fx₁, 0.0, fz₁, fx₂, 0.0, fz₂, 0.0, m₁, 0.0, 0.0, m₂, 0.0]
 end
 
 function free_dofs(mesh_nodes, nu)
@@ -331,10 +329,10 @@ end
 
 function element_end_force(mesh_nodes, entities, nu, k::Int, d)
     e = ELEMS[k]
-    x1, z1 = NODES[e.n1]
-    x2, z2 = NODES[e.n2]
-    I = gidx(mesh_nodes, x1, z1)
-    J = gidx(mesh_nodes, x2, z2)
+    x₁, z₁ = NODES[e.n₁]
+    x₂, z₂ = NODES[e.n₂]
+    I = gidx(mesh_nodes, x₁, z₁)
+    J = gidx(mesh_nodes, x₂, z₂)
     Kuu = zeros(nu, nu); Kuφ = zeros(nu, nu)
     Kφu = zeros(nu, nu); Kφφ = zeros(nu, nu)
     els = redirect_stdout(devnull) do
@@ -437,10 +435,10 @@ function main()
                 fe, I, J = element_end_force(mesh_nodes, entities, nu, k, d)
                 qx_e, qz_e = case_q(ELEMS[k], case)
                 fe = fe - element_load_vector(ELEMS[k], mesh_nodes, qx_e, qz_e)
-                x1, z1 = NODES[ELEMS[k].n1]
-                x2, z2 = NODES[ELEMS[k].n2]
-                L = hypot(x2 - x1, z2 - z1)
-                ex = (x2 - x1) / L; ez = (z2 - z1) / L
+                x₁, z₁ = NODES[ELEMS[k].n₁]
+                x₂, z₂ = NODES[ELEMS[k].n₂]
+                L = hypot(x₂ - x₁, z₂ - z₁)
+                ex = (x₂ - x₁) / L; ez = (z₂ - z₁) / L
                 nx = -ez; nz = ex
                 if endnode == 1
                     fx, fz = fe[1], fe[3]
@@ -486,12 +484,12 @@ function main()
         for (label, _, _) in sections
             println("  截面 ", label)
             rows = Tuple{Float64,Float64,Float64}[]
-            for (cname, c1, a1, c2, a2) in combos
-                M1, N1, V1 = forces_all[c1][label]
-                M2, N2, V2 = forces_all[c2][label]
-                M = (a1 * M1 + a2 * M2) / 1e3
-                N = (a1 * N1 + a2 * N2) / 1e3
-                V = (a1 * V1 + a2 * V2) / 1e3
+            for (cname, c₁, a₁, c₂, a₂) in combos
+                M₁, N₁, V₁ = forces_all[c₁][label]
+                M₂, N₂, V₂ = forces_all[c₂][label]
+                M = (a₁ * M₁ + a₂ * M₂) / 1e3
+                N = (a₁ * N₁ + a₂ * N₂) / 1e3
+                V = (a₁ * V₁ + a₂ * V₂) / 1e3
                 push!(rows, (M, N, V))
                 @printf("    %-22s M=%9.2f  N=%8.2f  V=%8.2f\n", cname, M, N, V)
             end
@@ -501,13 +499,13 @@ function main()
                 ("1.3恒+1.5左风+1.05活", :dead, 1.3, :windL, 1.5, :live, 1.05),
                 ("1.3恒+1.5右风+1.05活", :dead, 1.3, :windR, 1.5, :live, 1.05),
             ]
-            for (cname, c1, a1, c2, a2, c3, a3) in extra_uls
-                M1, N1, V1 = forces_all[c1][label]
-                M2, N2, V2 = forces_all[c2][label]
-                M3, N3, V3 = forces_all[c3][label]
-                M = (a1 * M1 + a2 * M2 + a3 * M3) / 1e3
-                N = (a1 * N1 + a2 * N2 + a3 * N3) / 1e3
-                V = (a1 * V1 + a2 * V2 + a3 * V3) / 1e3
+            for (cname, c₁, a₁, c₂, a₂, c₃, a₃) in extra_uls
+                M₁, N₁, V₁ = forces_all[c₁][label]
+                M₂, N₂, V₂ = forces_all[c₂][label]
+                M₃, N₃, V₃ = forces_all[c₃][label]
+                M = (a₁ * M₁ + a₂ * M₂ + a₃ * M₃) / 1e3
+                N = (a₁ * N₁ + a₂ * N₂ + a₃ * N₃) / 1e3
+                V = (a₁ * V₁ + a₂ * V₂ + a₃ * V₃) / 1e3
                 push!(rows, (M, N, V))
                 @printf("    %-22s M=%9.2f  N=%8.2f  V=%8.2f\n", cname, M, N, V)
             end
@@ -575,30 +573,30 @@ function main()
         wrel_dl = NaN
         wrel_sls_max = 0.0
         wrel_sls_name = ""
-        for (cname, c1, a1, c2, a2, c3, a3) in dcombos
-            dtmp = a1 .* disp_all[c1] .+ a2 .* disp_all[c2]
-            if c3 !== nothing
-                dtmp .+= a3 .* disp_all[c3]
+        for (cname, c₁, a₁, c₂, a₂, c₃, a₃) in dcombos
+            dtmp = a₁ .* disp_all[c₁] .+ a₂ .* disp_all[c₂]
+            if c₃ !== nothing
+                dtmp .+= a₃ .* disp_all[c₃]
             end
-            uB2 = dtmp[3I_B-2] * 1e3
-            uD2 = dtmp[3I_D-2] * 1e3
-            wC2 = dtmp[3I_C] * 1e3
-            wrel2 = (dtmp[3I_C] - 0.5*(dtmp[3I_B] + dtmp[3I_D])) * 1e3
+            uB₂ = dtmp[3I_B-2] * 1e3
+            uD₂ = dtmp[3I_D-2] * 1e3
+            wC₂ = dtmp[3I_C] * 1e3
+            wrel₂ = (dtmp[3I_C] - 0.5*(dtmp[3I_B] + dtmp[3I_D])) * 1e3
             @printf("  %-26s u_B=%8.2f  u_D=%8.2f  w_C=%9.2f  w_rel=%9.2f mm\n",
-                    cname, uB2, uD2, wC2, wrel2)
-            if abs(uB2) > umax_all
-                umax_all = abs(uB2); umax_name = cname * " / B"
+                    cname, uB₂, uD₂, wC₂, wrel₂)
+            if abs(uB₂) > umax_all
+                umax_all = abs(uB₂); umax_name = cname * " / B"
             end
-            if abs(uD2) > umax_all
-                umax_all = abs(uD2); umax_name = cname * " / D"
+            if abs(uD₂) > umax_all
+                umax_all = abs(uD₂); umax_name = cname * " / D"
             end
             if cname == "标准 1.0恒+1.0活（不计风）"
-                wrel_dl = wrel2
+                wrel_dl = wrel₂
             elseif cname == "标准 1.0恒+1.0活+0.6左风"
-                wrel_std = wrel2
+                wrel_std = wrel₂
             end
-            if startswith(cname, "标准") && abs(wrel2) > wrel_sls_max
-                wrel_sls_max = abs(wrel2)
+            if startswith(cname, "标准") && abs(wrel₂) > wrel_sls_max
+                wrel_sls_max = abs(wrel₂)
                 wrel_sls_name = cname
             end
         end
@@ -686,25 +684,25 @@ function main()
         end
 
         println("\n=== 抗剪承载力验算 ===")
-        function shear_check(a, hw1, hw0, tw, fv, fy)
-            α = a / hw1
-            γp = hw1 / hw0 - 1.0
+        function shear_check(a, hw₁, hw₀, tw, fv, fy)
+            α = a / hw₁
+            γp = hw₁ / hw₀ - 1.0
             χ = 1.0 - 0.35 * α^0.2 * γp^(2 / 3)
-            ηs = 1.0 + γp^0.25 * (0.25 * sqrt(γp) + α - 1.0) / α^(2.0 - 0.25 / sqrt(γp))
+            ηs = 1.0 + γp^0.25 * (0.25 * sqrt(γp) + α - 1.0) / α^(2.0 - 0.25 * sqrt(γp))
             ks = 5.34 * ηs
-            λs = (hw1 / tw) / (37.0 * sqrt(ks)) * sqrt(fy / 235.0)
+            λs = (hw₁ / tw) / (37.0 * sqrt(ks)) * sqrt(fy / 235.0)
             φs = 1.0 / (0.51 + λs^3.2)^(1 / 2.6)
-            Vd = χ * φs * hw1 * tw * fv / 1e3       # kN
-            Vd0 = hw0 * tw * fv / 1e3               # kN
-            return (α=α, γp=γp, χ=χ, ηs=ηs, ks=ks, λs=λs, φs=φs, Vd=Vd, Vd0=Vd0)
+            Vd = χ * φs * hw₁ * tw * fv / 1e3       # kN
+            Vd₀ = hw₀ * tw * fv / 1e3               # kN
+            return (α=α, γp=γp, χ=χ, ηs=ηs, ks=ks, λs=λs, φs=φs, Vd=Vd, Vd₀=Vd₀)
         end
         fv = 175.0
-        for (label, a, hw1, hw0) in (("1-1", 6900.0, 876.0, 426.0),
+        for (label, a, hw₁, hw₀) in (("1-1", 6900.0, 876.0, 426.0),
                                      ("5-5", 9000.0, 872.0, 372.0))
-            sc = shear_check(a, hw1, hw0, 8.0, fv, fy)
+            sc = shear_check(a, hw₁, hw₀, 8.0, fv, fy)
             Vmax = abs(maxV(combo_rows[label])[3])
             @printf("  %-4s  V_max=%7.2f kN  V_d=%8.2f kN  h_w0·t_w·f_v=%8.2f kN\n",
-                    label, Vmax, sc.Vd, sc.Vd0)
+                    label, Vmax, sc.Vd, sc.Vd₀)
             @printf("        V_max<V_d: %s；V_max<0.5V_d: %s\n",
                     Vmax < sc.Vd ? "满足" : "不满足",
                     Vmax < 0.5 * sc.Vd ? "满足（可忽略剪切影响）" : "需考虑弯剪压共同作用")
@@ -715,124 +713,126 @@ function main()
         # 例题参数
         Ep = 2.0e5; Eb = 2.06e5; Gb = 0.79e5
         Ip = 479.87e4; lp = 6000.0; lbb = 1500.0
-        βp = 900.0 / 6000.0; e1 = 550.0; e2 = 444.0; e = e1 + e2
+        βp = 900.0 / 6000.0; e₁ = 550.0; e₂ = 444.0; e = e₁ + e₂
         kb = 6.0 * Ep * Ip / ((3.0 - 4.0 * βp) * e^2 * lp * lbb)
         J = 1.25 / 3.0 * (2.0 * 250.0 * 12.0^3 + 876.0 * 8.0^3)
         Is = 2.0 * (1.0 / 12.0) * 12.0 * 250.0^3
         Iw = (1.0 / 12.0) * 12.0 * 250.0^3 * 444.0^2 + (1.0 / 12.0) * 12.0 * 250.0^3 * 444.0^2
         βx = 0.0
-        Wx1 = 3624.364e3
-        M1 = abs(maxM(combo_rows["1-1"])[1]) * 1e6   # N·mm
-        M2 = abs(maxM(combo_rows["2-2"])[1]) * 1e6
+        Wx₁ = 3624.364e3
+        M₁ = abs(maxM(combo_rows["1-1"])[1]) * 1e6   # N·mm
+        M₂ = abs(maxM(combo_rows["2-2"])[1]) * 1e6
         γx = 1.05
-        b1 = 250.0; h1 = 888.0
-        function phib_calc(Mcr, M1, M2, Lseg, x_supp, h0, Wx1; nfactor=true)
-            hw0 = h0 - 24.0
-            Ix0 = (1.0/12.0)*8.0*hw0^3 + 2.0*12.0*250.0*((h0-12.0)/2.0)^2
-            Wx0 = Ix0 / (h0/2.0)
-            γ = (900.0 - h0) / h0
-            M0 = M2 + (M1 - M2) * (Lseg - x_supp) / Lseg
-            kM = M0 / M1
-            kσ = kM * Wx1 / Wx0
-            λb0 = (0.55 - 0.25*kσ) / (1.0 + γ)^0.2
-            λb = sqrt(γx * Wx1 * 355.0 / Mcr)
-            n = (1.51 / λb^0.1) * cbrt(b1 / h1)
-            φb = 1.0 / (1.0 - λb0^(2n) + λb^(2n))^(1.0/n)
-            return (λb=λb, n=n, λb0=λb0, φb=φb, Wx0=Wx0, h0=h0)
+        b₁ = 250.0; h₁ = 888.0
+        function phib_calc(Mcr, M₁, M₂, Lseg, x_supp, h₀, Wx₁; nfactor=true)
+            hw₀ = h₀ - 24.0
+            Ix₀ = (1.0/12.0)*8.0*hw₀^3 + 2.0*12.0*250.0*((h₀-12.0)/2.0)^2
+            Wx₀ = Ix₀ / (h₀/2.0)
+            γ = (900.0 - h₀) / h₀
+            M₀ = M₂ + (M₁ - M₂) * (Lseg - x_supp) / Lseg
+            kM = M₀ / M₁
+            kσ = kM * Wx₁ / Wx₀
+            λb₀ = (0.55 - 0.25*kσ) / (1.0 + γ)^0.2
+            λb = sqrt(γx * Wx₁ * 355.0 / Mcr)
+            n = (1.51 / λb^0.1) * cbrt(b₁ / h₁)
+            φb = 1.0 / (1.0 - λb₀^(2n) + λb^(2n))^(1.0/n)
+            return (λb=λb, n=n, λb₀=λb₀, φb=φb, Wx₀=Wx₀, h₀=h₀)
         end
         # ① 隅撑-檩条体系
-        Mcr1 = (Gb*J + 2.0*e*sqrt(kb*(Eb*Is*e1^2 + Eb*Iw))) / (2.0*(e1 - βx))
-        h0_1 = 450.0 + 450.0 * (6900.0 - 3.0*1500.0) / 6900.0
-        r1 = phib_calc(Mcr1, M1, M2, 6900.0, 3.0*1500.0, h0_1, Wx1)
-        σ1 = M1 / (γx * r1.φb * Wx1)
+        Mcr₁ = (Gb*J + 2.0*e*sqrt(kb*(Eb*Is*e₁^2 + Eb*Iw))) / (2.0*(e₁ - βx))
+        h₀₁ = 450.0 + 450.0 * (6900.0 - 3.0*1500.0) / 6900.0
+        r₁ = phib_calc(Mcr₁, M₁, M₂, 6900.0, 3.0*1500.0, h₀₁, Wx₁)
+        σ₁ = M₁ / (γx * r₁.φb * Wx₁)
         @printf("  ① 隅撑-檩条支撑：k_b=%.4f  M_cr=%.3e N·mm  λ_b=%.4f  n=%.4f  φ_b=%.4f  σ=%.2f N/mm²\n",
-                kb, Mcr1, r1.λb, r1.n, r1.φb, σ1)
+                kb, Mcr₁, r₁.λb, r₁.n, r₁.φb, σ₁)
         @printf("     例题：M_cr=1.722842e9, λ_b=0.8855, n=1.0018, φ_b=0.6016, σ=385.26 → %s\n",
-                σ1 > 305.0 ? "不满足" : "满足")
+                σ₁ > 305.0 ? "不满足" : "满足")
         # ② 一个翼缘侧向支撑，L=3000
         Lsup = 3000.0
-        Mcr2 = 1.0/(2.0*(e1 - βx)) * (Gb*J + π^2/Lsup^2 * (Eb*Is*e1^2 + Eb*Iw))
-        h0_2 = 450.0 + 450.0 * (6900.0 - Lsup) / 6900.0
-        r2 = phib_calc(Mcr2, M1, M2, 6900.0, Lsup, h0_2, Wx1)
-        σ2 = M1 / (γx * r2.φb * Wx1)
+        Mcr₂ = 1.0/(2.0*(e₁ - βx)) * (Gb*J + π^2/Lsup^2 * (Eb*Is*e₁^2 + Eb*Iw))
+        h₀₂ = 450.0 + 450.0 * (6900.0 - Lsup) / 6900.0
+        r₂ = phib_calc(Mcr₂, M₁, M₂, 6900.0, Lsup, h₀₂, Wx₁)
+        σ₂ = M₁ / (γx * r₂.φb * Wx₁)
         @printf("  ② 翼缘侧向支撑 L=3000：M_cr=%.3e N·mm  λ_b=%.4f  n=%.4f  φ_b=%.4f  σ=%.2f N/mm²\n",
-                Mcr2, r2.λb, r2.n, r2.φb, σ2)
+                Mcr₂, r₂.λb, r₂.n, r₂.φb, σ₂)
         @printf("     例题：M_cr=3.245807e9, λ_b=0.6452, n=1.03399, φ_b=0.77165, σ=300.36 → %s\n",
-                σ2 > 305.0 ? "不满足" : "满足")
+                σ₂ > 305.0 ? "不满足" : "满足")
 
 
         println("\n=== 刚架柱平面内稳定 ===")
         Ec = 2.06e5; Gc = 0.79e5
         # 5-5 截面设计内力
-        r55 = maxM(combo_rows["5-5"])
-        M1c = abs(r55[1]) * 1e6   # N·mm
-        N1c = r55[2] * 1e3        # N
-        Ae1 = 13976.0; We1 = 4035066.0
-        Hc = 8775.0; ix1 = 360.4
-        A0c = 9976.0; A1c = 13976.0
-        I0c = 29500e4; I1c = 182000e4
-        I11 = 163000e4; I2r = 33900e4; I31 = 91600e4
-        S1r = 6900.0; S2r = 7000.0; S3r = 4100.0; Sr = 18000.0
-        i11 = Ec * I11 / S1r
-        i2r = Ec * I2r / S2r
-        i31 = Ec * I31 / S3r
-        R1 = I2r / I11; R3 = I2r / I31
-        K11 = 3.0 * i11 * R1^0.2
-        K12 = 6.0 * i11 * R1^0.44
-        K22_1 = 3.0 * i11 * R1^0.712
-        K22_3 = 3.0 * i31 * R3^0.712
-        invKz = 1.0/K11 + 2.0*(1.0 - S1r/Sr)/K12 +
-                (1.0 - S1r/Sr)^2 * (1.0/K22_1 + 1.0/(3.0*i2r)) +
-                2.0*S3r*(S2r+S3r)/Sr^2 * 1.0/(6.0*i2r) +
-                (S3r/Sr)^2 * (1.0/(3.0*i2r) + 1.0/K22_3)
+        r₅₅ = maxM(combo_rows["5-5"])
+        M₁c = abs(r₅₅[1]) * 1e6   # N·mm
+        N₁c = r₅₅[2] * 1e3        # N
+        Ae₁ = 13976.0; We₁ = 4035066.0
+        Hc = 8775.0; ix₁ = 360.4
+        A₀c = 9976.0; A₁c = 13976.0
+        I₀c = 29500e4; I₁c = 182000e4
+        I₁₁ = 163000e4; I₂r = 33900e4; I₃₁ = 91600e4
+        S₁r = 6900.0; S₂r = 7000.0; S₃r = 4100.0; Sr = 18000.0
+        i₁₁ = Ec * I₁₁ / S₁r
+        i₂r = Ec * I₂r / S₂r
+        i₃₁ = Ec * I₃₁ / S₃r
+        R₁ = I₂r / I₁₁; R₃ = I₂r / I₃₁
+        K₁₁ = 3.0 * i₁₁ * R₁^0.2
+        K₁₂ = 6.0 * i₁₁ * R₁^0.44
+        # 对应例题 K_{22,1}：左端第 1 段的转动刚度系数
+        K₂₂₁ = 3.0 * i₁₁ * R₁^0.712
+        # 对应例题 K_{22,3}：右端第 3 段的转动刚度系数
+        K₂₂₃ = 3.0 * i₃₁ * R₃^0.712
+        invKz = 1.0/K₁₁ + 2.0*(1.0 - S₁r/Sr)/K₁₂ +
+                (1.0 - S₁r/Sr)^2 * (1.0/K₂₂₁ + 1.0/(3.0*i₂r)) +
+                2.0*S₃r*(S₂r+S₃r)/Sr^2 * 1.0/(6.0*i₂r) +
+                (S₃r/Sr)^2 * (1.0/(3.0*i₂r) + 1.0/K₂₂₃)
         Kz = 1.0 / invKz
-        ic1 = Ec * I1c / Hc
-        Krot = Kz / (6.0*ic1) * (I1c/I0c)^0.29
-        μ = 2.0 * (I1c/I0c)^0.145 * sqrt(1.0 + 0.38/Krot)
-        λx = μ * Hc / ix1
+        ic₁ = Ec * I₁c / Hc
+        Krot = Kz / (6.0*ic₁) * (I₁c/I₀c)^0.29
+        μ = 2.0 * (I₁c/I₀c)^0.145 * sqrt(1.0 + 0.38/Krot)
+        λx = μ * Hc / ix₁
         λbar = λx / π * sqrt(355.0 / Ec)
         ηt = λbar > 1.2 ? 1.0 :
-             A0c / A1c + (1.0 - A0c / A1c) * λbar^2 / 1.44
-        Ncr = π^2 * Ec * Ae1 / λx^2
+             A₀c / A₁c + (1.0 - A₀c / A₁c) * λbar^2 / 1.44
+        Ncr = π^2 * Ec * Ae₁ / λx^2
         φx = φ_b_class(λx, 355.0, Ec)
-        σin = N1c/(ηt*φx*Ae1) + M1c/((1.0 - N1c/Ncr)*We1)
+        σin = N₁c/(ηt*φx*Ae₁) + M₁c/((1.0 - N₁c/Ncr)*We₁)
         @printf("  Kz=%.3e  K=%.4f  μ=%.4f  λx=%.3f  Ncr=%.1f kN  φx=%.4f\n",
                 Kz, Krot, μ, λx, Ncr/1e3, φx)
         @printf("  σ = %.2f N/mm² ≤ f=305 → %s（例题 270.578）\n",
                 σin, σin <= 305.0 ? "满足" : "不满足")
 
         println("\n=== 刚架柱平面外稳定 ===")
-        H0y = 3000.0
-        h0c = 400.0 + (900.0 - 400.0) * 6000.0 / 9000.0
-        A0y = 2.0*250.0*14.0 + (h0c - 2.0*14.0)*8.0
-        Ix0y = (1.0/12.0)*8.0*(h0c - 28.0)^3 +
-               2.0*14.0*250.0*((h0c - 14.0)/2.0)^2
-        Wx0y = Ix0y / (h0c/2.0)
+        H₀y = 3000.0
+        h₀c = 400.0 + (900.0 - 400.0) * 6000.0 / 9000.0
+        A₀y = 2.0*250.0*14.0 + (h₀c - 2.0*14.0)*8.0
+        Ix₀y = (1.0/12.0)*8.0*(h₀c - 28.0)^3 +
+               2.0*14.0*250.0*((h₀c - 14.0)/2.0)^2
+        Wx₀y = Ix₀y / (h₀c/2.0)
         Iy = 2.0*(1.0/12.0)*14.0*250.0^3
-        Ji = 1.25/3.0 * (2.0*250.0*14.0^3 + (h0c - 28.0)*8.0^3)
-        γc = ((900.0 - 14.0) - (h0c - 14.0)) / (h0c - 14.0)
+        Ji = 1.25/3.0 * (2.0*250.0*14.0^3 + (h₀c - 28.0)*8.0^3)
+        γc = ((900.0 - 14.0) - (h₀c - 14.0)) / (h₀c - 14.0)
         kM = 2.0/3.0
-        kσ = kM * We1 / Wx0y
+        kσ = kM * We₁ / Wx₀y
         ηi = 1.0
         η = 0.55 + 0.04*(1.0 - kσ)*cbrt(ηi)
-        Jn = Ji + (1.0/3.0)*γc*η*(h0c - 14.0)*8.0^3
-        Iw0 = 2.0*(1.0/12.0)*14.0*250.0^3*((h0c - 14.0)/2.0)^2
-        Iwη = Iw0 * (1.0 + γc*η)^2
+        Jn = Ji + (1.0/3.0)*γc*η*(h₀c - 28.0)*8.0^3
+        Iw₀ = 2.0*(1.0/12.0)*14.0*250.0^3*((h₀c - 14.0)/2.0)^2
+        Iwη = Iw₀ * (1.0 + γc*η)^2
         βxη = 0.0
-        C1 = 0.46*kM^2*ηi^0.346 - 1.32*kM*ηi^0.132 + 1.86*ηi^0.023
-        Mcr = C1 * π^2 * Ec * Iy / H0y^2 *
-              (βxη + sqrt(βxη^2 + (Iwη/Iy)*(1.0 + Gc*Jn*H0y^2/(π^2*Ec*Iwη))))
-        λ1y = H0y / 51.1
-        λbar1y = λ1y / π * sqrt(355.0 / Ec)
-        ηty = A0y/Ae1 + (1.0 - A0y/Ae1)*λbar1y^2 / 1.69
-        φy = φ_b_class(λ1y, 355.0, Ec)
-        λb = sqrt(1.05 * We1 * 355.0 / Mcr)
+        C₁ = 0.46*kM^2*ηi^0.346 - 1.32*kM*ηi^0.132 + 1.86*ηi^0.023
+        Mcr = C₁ * π^2 * Ec * Iy / H₀y^2 *
+              (βxη + sqrt(βxη^2 + (Iwη/Iy)*(1.0 + Gc*Jn*H₀y^2/(π^2*Ec*Iwη))))
+        λ₁y = H₀y / 51.1
+        λbar₁y = λ₁y / π * sqrt(355.0 / Ec)
+        ηty = A₀y/Ae₁ + (1.0 - A₀y/Ae₁)*λbar₁y^2 / 1.69
+        φy = φ_b_class(λ₁y, 355.0, Ec)
+        λb = sqrt(1.05 * We₁ * 355.0 / Mcr)
         n = (1.51 / λb^0.1) * cbrt(250.0 / 886.0)
-        λb0 = (0.55 - 0.25*kσ) / (1.0 + γc)^0.2
-        φb = 1.0 / (1.0 - λb0^(2n) + λb^(2n))^(1.0/n)
-        term1 = N1c / (ηty*φy*Ae1*305.0)
-        term2 = (M1c / (φb*1.05*We1*305.0))^(1.3 - 0.3*kσ)
-        ratio = term1 + term2
+        λb₀ = (0.55 - 0.25*kσ) / (1.0 + γc)^0.2
+        φb = 1.0 / (1.0 - λb₀^(2n) + λb^(2n))^(1.0/n)
+        term₁ = N₁c / (ηty*φy*Ae₁*305.0)
+        term₂ = (M₁c / (φb*1.05*We₁*305.0))^(1.3 - 0.3*kσ)
+        ratio = term₁ + term₂
         @printf("  Mcr=%.3e N·mm  λb=%.4f  n=%.4f  φb=%.4f  φy=%.4f  ηty=%.4f\n",
                 Mcr, λb, n, φb, φy, ηty)
         @printf("  稳定比 = %.4f ≤ 1.0 → %s（例题 0.8999）\n",
@@ -840,10 +840,10 @@ function main()
 
 
         println("\n=== 梁柱节点验算（1-1，M27 10.9级） ===")
-        rj1 = maxM(combo_rows["1-1"])
-        Mj = abs(rj1[1]) * 1e6
-        Nj = rj1[2] * 1e3
-        Vj = abs(rj1[3]) * 1e3
+        rj₁ = maxM(combo_rows["1-1"])
+        Mj = abs(rj₁[1]) * 1e6
+        Nj = rj₁[2] * 1e3
+        Vj = abs(rj₁[3]) * 1e3
         P_b = 290e3; μ_b = 0.4; nb = 12
         ys = [510.0, 378.0, 288.0]
         den = 4.0 * sum(y^2 for y in ys)
@@ -851,9 +851,9 @@ function main()
         Nt_lim = 0.8*P_b
         Nv = 0.9 * 1.0 * μ_b * (nb*P_b - 1.25*2.0*sum(Nt))
         ef = 60.0; ew = 61.0; b_ep = 250.0; f_ep = 300.0
-        t1 = sqrt(6.0*ef*Nt[1]/(b_ep*f_ep))
-        t2 = sqrt(6.0*ef*ew*Nt[2]/((ew*b_ep + 2.0*ef*(ef+ew))*f_ep))
-        t3 = sqrt(3.0*ew*Nt[3]/((0.5*90.0 + ew)*f_ep))
+        t₁ = sqrt(6.0*ef*Nt[1]/(b_ep*f_ep))
+        t₂ = sqrt(6.0*ef*ew*Nt[2]/((ew*b_ep + 2.0*ef*(ef+ew))*f_ep))
+        t₃ = sqrt(3.0*ew*Nt[3]/((0.5*90.0 + ew)*f_ep))
         τj = Mj / (900.0*872.0*8.0)
         σb = Nt[2] / (ew*8.0)
         @printf("  N_t1=%.3f kN (限 %.0f) %s; N_t2=%.3f; N_t3=%.3f\n",
@@ -861,82 +861,82 @@ function main()
                 Nt[2]/1e3, Nt[3]/1e3)
         @printf("  N_v=%.2f kN > V=%.2f kN → %s\n", Nv/1e3, Vj/1e3,
                 Nv > Vj ? "满足" : "不满足")
-        @printf("  端板厚度：t1=%.2f  t2=%.2f  t3=%.2f  取 t=%.1f≈30 mm\n", t1, t2, t3, 0.9*t1)
+        @printf("  端板厚度：t₁=%.2f  t₂=%.2f  t₃=%.2f  取 t=%.1f≈30 mm\n", t₁, t₂, t₃, 0.9*t₁)
         @printf("  节点域剪应力 τ=%.2f N/mm² < f_v=175 → %s\n", τj,
                 τj < 175.0 ? "满足" : "不满足")
         @printf("  螺栓处腹板强度 σ=%.2f N/mm² → %s（例题 333.11>305 不满足）\n", σb,
                 σb <= 305.0 ? "满足" : "不满足")
         # 梁柱连接节点刚度
-        R1k = 0.79e5 * 888.0 * 872.0 * 8.0
+        R₁k = 0.79e5 * 888.0 * 872.0 * 8.0
         Ie = (1.0/12.0) * 250.0 * 30.0^3
-        R2k = 6.0 * 2.06e5 * Ie * 888.0^2 / (1.1 * 60.0^3)
-        Rk = R1k * R2k / (R1k + R2k)
+        R₂k = 6.0 * 2.06e5 * Ie * 888.0^2 / (1.1 * 60.0^3)
+        Rk = R₁k * R₂k / (R₁k + R₂k)
         Ib_req = 25.0 * 2.06e5 * (1.0/4.0) *
                  (163000e4 + 2.0*33900e4 + 91600e4) / 36000.0
-        @printf("  节点刚度：R1=%.4e  R2=%.4e  R=%.4e N·mm\n", R1k, R2k, Rk)
+        @printf("  节点刚度：R1=%.4e  R2=%.4e  R=%.4e N·mm\n", R₁k, R₂k, Rk)
         @printf("            R ≥ 25EI/l = %.4e N·mm → %s（例题 R=4.037e11）\n",
                 Ib_req, Rk >= Ib_req ? "满足" : "不满足")
 
         println("\n=== 梁拼接节点验算（2-2，M16 10.9级） ===")
-        rj2 = maxM(combo_rows["2-2"])
-        Mj2 = abs(rj2[1]) * 1e6
-        Nj2 = rj2[2] * 1e3
-        Vj2 = abs(rj2[3]) * 1e3
-        P2 = 100e3; ys2 = [265.0, 173.0]
-        den2 = 4.0 * sum(y^2 for y in ys2)
-        Nt2a = Mj2*ys2[1]/den2 - Nj2/8.0
-        Nt2b = Mj2*ys2[2]/den2 - Nj2/8.0
-        Nv2 = 0.9 * 1.0 * 0.4 * ((P2 - 1.25*Nt2a) + (P2 - 1.25*Nt2b) + P2 + P2) * 2.0
-        ef2 = 40.0
-        t2a = sqrt(6.0*ef2*Nt2a/(250.0*300.0))
-        t2b = sqrt(6.0*ef2*ew*Nt2b/((ew*250.0 + 2.0*ef2*(ef2+ew))*300.0))
+        rj₂ = maxM(combo_rows["2-2"])
+        Mj₂ = abs(rj₂[1]) * 1e6
+        Nj₂ = rj₂[2] * 1e3
+        Vj₂ = abs(rj₂[3]) * 1e3
+        P₂ = 100e3; ys₂ = [265.0, 173.0]
+        den₂ = 4.0 * sum(y^2 for y in ys₂)
+        Nt₂a = Mj₂*ys₂[1]/den₂ - Nj₂/8.0
+        Nt₂b = Mj₂*ys₂[2]/den₂ - Nj₂/8.0
+        Nv₂ = 0.9 * 1.0 * 0.4 * ((P₂ - 1.25*Nt₂a) + (P₂ - 1.25*Nt₂b) + P₂ + P₂) * 2.0
+        ef₂ = 40.0
+        t₂a = sqrt(6.0*ef₂*Nt₂a/(250.0*300.0))
+        t₂b = sqrt(6.0*ef₂*ew*Nt₂b/((ew*250.0 + 2.0*ef₂*(ef₂+ew))*300.0))
         @printf("  N_t1=%.3f kN < 80 kN %s; N_t2=%.3f kN < 80 kN %s\n",
-                Nt2a/1e3, Nt2a < 80e3 ? "满足" : "不满足",
-                Nt2b/1e3, Nt2b < 80e3 ? "满足" : "不满足")
-        @printf("  N_v=%.2f kN > V=%.2f kN → %s\n", Nv2/1e3, Vj2/1e3,
-                Nv2 > Vj2 ? "满足" : "不满足")
-        @printf("  端板厚度：t1=%.2f  t2=%.2f → 取 t=14 mm\n", t2a, t2b)
+                Nt₂a/1e3, Nt₂a < 80e3 ? "满足" : "不满足",
+                Nt₂b/1e3, Nt₂b < 80e3 ? "满足" : "不满足")
+        @printf("  N_v=%.2f kN > V=%.2f kN → %s\n", Nv₂/1e3, Vj₂/1e3,
+                Nv₂ > Vj₂ ? "满足" : "不满足")
+        @printf("  端板厚度：t₁=%.2f  t₂=%.2f → 取 t=14 mm\n", t₂a, t₂b)
 
         println("\n=== 梁拼接节点验算（3-3，M24 10.9级） ===")
-        rj3 = maxM(combo_rows["3-3"])
-        Mj3 = abs(rj3[1]) * 1e6
-        Nj3 = rj3[2] * 1e3
-        Vj3 = abs(rj3[3]) * 1e3
-        P3 = 225e3; ys3 = [277.0, 161.0]
-        den3 = 4.0 * sum(y^2 for y in ys3)
-        Nt3a = Mj3*ys3[1]/den3 - Nj3/8.0
-        Nt3b = Mj3*ys3[2]/den3 - Nj3/8.0
-        Nt3_lim = 0.8*P3
-        Nv3 = 0.9 * 1.0 * 0.4 * ((P3 - 1.25*Nt3a) + (P3 - 1.25*Nt3b) + P3 + P3) * 2.0
-        ef3 = 52.0
-        t3a = sqrt(6.0*ef3*Nt3a/(250.0*300.0))
-        t3b = sqrt(6.0*ef3*ew*Nt3b/((ew*250.0 + 2.0*ef3*(ef3+ew))*300.0))
-        over = (Nt3a - Nt3_lim) / Nt3_lim * 100.0
+        rj₃ = maxM(combo_rows["3-3"])
+        Mj₃ = abs(rj₃[1]) * 1e6
+        Nj₃ = rj₃[2] * 1e3
+        Vj₃ = abs(rj₃[3]) * 1e3
+        P₃ = 225e3; ys₃ = [277.0, 161.0]
+        den₃ = 4.0 * sum(y^2 for y in ys₃)
+        Nt₃a = Mj₃*ys₃[1]/den₃ - Nj₃/8.0
+        Nt₃b = Mj₃*ys₃[2]/den₃ - Nj₃/8.0
+        Nt₃_lim = 0.8*P₃
+        Nv₃ = 0.9 * 1.0 * 0.4 * ((P₃ - 1.25*Nt₃a) + (P₃ - 1.25*Nt₃b) + P₃ + P₃) * 2.0
+        ef₃ = 52.0
+        t₃a = sqrt(6.0*ef₃*Nt₃a/(250.0*300.0))
+        t₃b = sqrt(6.0*ef₃*ew*Nt₃b/((ew*250.0 + 2.0*ef₃*(ef₃+ew))*300.0))
+        over = (Nt₃a - Nt₃_lim) / Nt₃_lim * 100.0
         @printf("  N_t1=%.3f kN，N_t限=%.0f kN，超限 %.2f%% → %s\n",
-                Nt3a/1e3, Nt3_lim/1e3, over, over <= 5.0 ? "满足(≤5%)" : "临界(>5%)")
-        Mj3_ex = 296.25e6; Nj3_ex = 99.97e3
-        Nt3a_ex = Mj3_ex*ys3[1]/den3 - Nj3_ex/8.0
-        over_ex = (Nt3a_ex - Nt3_lim) / Nt3_lim * 100.0
+                Nt₃a/1e3, Nt₃_lim/1e3, over, over <= 5.0 ? "满足(≤5%)" : "临界(>5%)")
+        Mj₃_ex = 296.25e6; Nj₃_ex = 99.97e3
+        Nt₃a_ex = Mj₃_ex*ys₃[1]/den₃ - Nj₃_ex/8.0
+        over_ex = (Nt₃a_ex - Nt₃_lim) / Nt₃_lim * 100.0
         @printf("  按例题内力 M=296.25,N=99.97：N_t1=%.3f kN，超限 %.2f%% → %s\n",
-                Nt3a_ex/1e3, over_ex, over_ex <= 5.0 ? "可接受(≤5%)" : "不满足")
+                Nt₃a_ex/1e3, over_ex, over_ex <= 5.0 ? "可接受(≤5%)" : "不满足")
         println("  结论：按例题判据（≤5%）可接受；模型内力略高，建议复核或加大螺栓。")
-        @printf("  N_t2=%.3f kN < %.0f kN %s\n", Nt3b/1e3, Nt3_lim/1e3,
-                Nt3b < Nt3_lim ? "满足" : "不满足")
-        @printf("  N_v=%.3f kN > V=%.2f kN → %s\n", Nv3/1e3, Vj3/1e3,
-                Nv3 > Vj3 ? "满足" : "不满足")
-        @printf("  端板厚度：t1=%.2f  t2=%.2f → 取 t=28 mm\n", t3a, t3b)
+        @printf("  N_t2=%.3f kN < %.0f kN %s\n", Nt₃b/1e3, Nt₃_lim/1e3,
+                Nt₃b < Nt₃_lim ? "满足" : "不满足")
+        @printf("  N_v=%.3f kN > V=%.2f kN → %s\n", Nv₃/1e3, Vj₃/1e3,
+                Nv₃ > Vj₃ ? "满足" : "不满足")
+        @printf("  端板厚度：t₁=%.2f  t₂=%.2f → 取 t=28 mm\n", t₃a, t₃b)
 
         println("\n=== 铰接柱脚节点验算 ===")
-        r66 = maxN(combo_rows["6-6"])
-        Nc = r66[2] * 1e3
-        Vc = abs(r66[3]) * 1e3
+        r₆₆ = maxN(combo_rows["6-6"])
+        Nc = r₆₆[2] * 1e3
+        Vc = abs(r₆₆[3]) * 1e3
         Aplate = 440.0*290.0
-        A0 = 2.0 * (π * 30.0^2 / 4.0)
-        qbase = Nc / (Aplate - A0)
-        a1 = 372.0; b1 = 121.0
-        ratio = b1/a1
+        A₀ = 2.0 * (π * 30.0^2 / 4.0)
+        qbase = Nc / (Aplate - A₀)
+        a₁ = 372.0; b₁ = 121.0
+        ratio = b₁/a₁
         βc = 0.026 + (0.042 - 0.026)/(0.4 - 0.3) * (ratio - 0.3)
-        Mpl = βc * qbase * a1^2
+        Mpl = βc * qbase * a₁^2
         δpl = sqrt(6.0*Mpl/215.0)
         Vh = 0.4 * Nc
         @printf("  底板应力 q=%.3f N/mm² < f_c=9.6 → %s\n", qbase,
@@ -971,7 +971,7 @@ function main()
         @printf("    标准 1.0恒+1.0活（不计风）：w_rel = %.2f mm，限值 l/180 = %.2f mm → %s\n",
                 wrel_dl, 35600.0/180, abs(wrel_dl) <= 35600.0/180 ? "满足" : "不满足")
         println("    挠度验算：采用 GB 50009 标准组合（活载主导、伴随风 0.6）→ 满足；不计风组合仅作对比。")
-        println("    注：w_rel = w_C − 0.5(w_B+w_D)，为相对支座的平均挠度；未加刚度修正系数。")
+        println("    注：w_rel = w_C − 0.5(w_B+w_D)，为相对支座的平均挠度。")
     finally
         gmsh.finalize()
     end
